@@ -1,7 +1,7 @@
 {
-  "name": "Unified Academic Grading & Attendance Portal",
-  "short_name": "Grading Portal",
-  "description": "Offline-first blank shell academic grading, attendance, and OMR portal. All student data is stored locally in your browser.",
+  "name": "ClassSuite Web",
+  "short_name": "ClassSuite Web",
+  "description": "Offline-first ClassSuite Web grading, attendance, recitation, and ZipScan portal.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
