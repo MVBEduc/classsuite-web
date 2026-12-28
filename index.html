@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Unified ClassSuite Web v1.0.3</title>
+<title>Unified ClassSuite Web v1.0.4</title>
 <style>
   :root {
     --bg: #0f172a;
@@ -358,7 +358,7 @@
     <div class="cover-brand">
       <div class="cover-badge-icon">🎓</div>
       <div>
-        <h1>ClassSuite Web <span class="version-pill">v1.0.3</span></h1>
+        <h1>ClassSuite Web <span class="version-pill">v1.0.4</span></h1>
         <p>100% Offline Standalone System • Uniform 7-Tab Navigation • Isolated School Workspaces</p>
       </div>
     </div>
@@ -384,7 +384,7 @@
   <footer class="cover-footer">
     <div style="font-weight:700;color:#0f172a;margin-bottom:3px;">All Rights Reserved &copy; 2026 Mark Vincent Bonaobra</div>
     <div style="margin-bottom:4px;">Multi-School Grading &amp; Attendance Suite (SCT-SED &amp; IC-SJ / DepEd ECR). Each workspace uses its own isolated formulas, transmutation tables, and curriculum standards.</div>
-    <div>ClassSuite Web v1.0.3 &bull; All records, formulas, exports (PDF/Print, XLSX, CSV, JSON), and settings are stored locally per school profile.</div>
+    <div>ClassSuite Web v1.0.4 &bull; All records, formulas, exports (PDF/Print, XLSX, CSV, JSON), and settings are stored locally per school profile.</div>
   </footer>
 </div>
 
@@ -394,7 +394,7 @@
     <div class="cover-brand">
       <div class="cover-badge-icon" style="background:linear-gradient(135deg,#3b82f6,#1d4ed8);color:#fff;">🎓</div>
       <div>
-        <h1>Student Portal <span class="version-pill">v1.0.3</span></h1>
+        <h1>Student Portal <span class="version-pill">v1.0.4</span></h1>
         <p>Offline Grade Summary, Criteria Breakdown &amp; Attendance Record Lookup</p>
       </div>
     </div>
@@ -447,7 +447,7 @@
   <footer class="cover-footer">
     <div style="font-weight:700;color:#0f172a;margin-bottom:3px;">All Rights Reserved &copy; 2026 Mark Vincent Bonaobra</div>
     <div style="margin-bottom:4px;">Multi-School Grading &amp; Attendance Suite (SCT-SED &amp; IC-SJ / DepEd ECR). Each workspace uses its own isolated formulas, transmutation tables, and curriculum standards.</div>
-    <div>ClassSuite Web v1.0.3 &bull; All records, formulas, exports (PDF/Print, XLSX, CSV, JSON), and settings are stored locally per school profile.</div>
+    <div>ClassSuite Web v1.0.4 &bull; All records, formulas, exports (PDF/Print, XLSX, CSV, JSON), and settings are stored locally per school profile.</div>
   </footer>
 </div>
 
@@ -2352,7 +2352,7 @@
           const sy = sctState.activeSchoolYear;
           const sem = sctState.activeSemester;
           sctState.classes.forEach(c => {
-            // ClassSuite Web v1.0.3: Export ALL SYs/semesters so iPhone can switch freely
+            // ClassSuite Web v1.0.4: Export ALL SYs/semesters so iPhone can switch freely
             const students = (c.students || []).filter(s => s.status !== "Inactive" && s.status !== "Dropped").map(s => {
               const rawDigits = String(s.studentId || "").replace(/[^0-9]/g, "");
               const zipId = rawDigits ? rawDigits.slice(-10).padStart(10, "0") : "";
@@ -3504,76 +3504,194 @@
           try { scheduleSsdWrite(); } catch (e) {}
         }
 
-        // ClassSuite Web v1.0.3: Push read-only student_grades snapshot for iPhone Student Monitor
+        // ClassSuite Web v1.0.4: Mirror exact untouched Web grade functions to student_grades (read-only for iPhone Student Monitor)
         let sgPushed = 0;
         try {
           const nowTs = Date.now();
+          // --- SCT-SED: exact mirror of untouched transmuteScore / resolveLinkedAssessmentValue / computeTermGrades / computeCumulativeGrades ---
           if (sctState0 && Array.isArray(sctState0.classes)) {
-            const sctTransmute = (sc, mx, mode) => {
-              if (mode === "direct") return sc;
-              if (!mx || mx <= 0) return sc;
-              const ratio = sc / mx;
-              return ratio >= 0.5 ? (ratio * 50 + 50) : (ratio * 30 + 60);
+            const _sctTransmute = (raw, total) => {
+              if (raw === "" || raw === null || raw === undefined || !total || total <= 0) return null;
+              const s = Number(raw);
+              const t = Number(total);
+              if (isNaN(s) || s < 0 || s > t) return null;
+              if (s >= t / 2) return (s / t) * 50 + 50;
+              return (s / t) * 30 + 60;
             };
-            const DEFAULT_SCT_CRIT = [
-              { key: "quizzes", weight: 10, mode: "raw" },
-              { key: "recitation", weight: 20, mode: "direct" },
-              { key: "activity", weight: 10, mode: "raw" },
-              { key: "projects", weight: 10, mode: "raw" },
-              { key: "majorExam", weight: 40, mode: "raw" },
-              { key: "reports", weight: 10, mode: "raw" }
-            ];
-            for (const cls of sctState0.classes) {
-              if (!cls || !cls.id || !cls.grades) continue;
+            const _sctEnsure = (cls) => {
+              if (!cls.grades || typeof cls.grades !== "object") cls.grades = {};
+              ["prelim", "midterm", "final"].forEach(tk => {
+                if (!cls.grades[tk]) cls.grades[tk] = { assessments: [], scores: {} };
+                if (!Array.isArray(cls.grades[tk].assessments)) cls.grades[tk].assessments = [];
+                if (!cls.grades[tk].scores) cls.grades[tk].scores = {};
+              });
+              if (!Array.isArray(cls.criteria) || !cls.criteria.length) {
+                cls.criteria = [
+                  { key: "quizzes", weight: 10, mode: "raw" },
+                  { key: "recitation", weight: 20, mode: "direct" },
+                  { key: "activity", weight: 10, mode: "raw" },
+                  { key: "projects", weight: 10, mode: "raw" },
+                  { key: "majorExam", weight: 40, mode: "exam" },
+                  { key: "reports", weight: 10, mode: "raw" }
+                ];
+              }
+            };
+            const _sctResolveLinked = (cls, currentTerm, ass, stuId) => {
+              if (ass.sourceType === "link_prelim") {
+                if (currentTerm === "prelim") return null;
+                const pRes = _sctComputeTerm(cls, "prelim", stuId);
+                return (pRes.critResults[ass.critKey] && pRes.critResults[ass.critKey].avg !== undefined) ? pRes.critResults[ass.critKey].avg : null;
+              }
+              if (ass.sourceType === "link_midterm") {
+                if (currentTerm === "prelim" || currentTerm === "midterm") return null;
+                const mRes = _sctComputeTerm(cls, "midterm", stuId);
+                return (mRes.critResults[ass.critKey] && mRes.critResults[ass.critKey].avg !== undefined) ? mRes.critResults[ass.critKey].avg : null;
+              }
+              if (ass.sourceType === "formula" && ass.formula) {
+                try {
+                  let expr = String(ass.formula).trim().replace(/^=/, "");
+                  const pRes = currentTerm !== "prelim" ? _sctComputeTerm(cls, "prelim", stuId) : null;
+                  const mRes = currentTerm === "final" ? _sctComputeTerm(cls, "midterm", stuId) : null;
+                  expr = expr.replace(/Prelim!([a-zA-Z]+)/gi, (_, k) => {
+                    const v = pRes && pRes.critResults[k] ? pRes.critResults[k].avg : null;
+                    return (v !== null && v !== undefined) ? v : "NaN";
+                  });
+                  expr = expr.replace(/Midterm!([a-zA-Z]+)/gi, (_, k) => {
+                    const v = mRes && mRes.critResults[k] ? mRes.critResults[k].avg : null;
+                    return (v !== null && v !== undefined) ? v : "NaN";
+                  });
+                  expr = expr.replace(/AVERAGE\(([^)]+)\)/gi, (_, args) => {
+                    const parts = args.split(",").map(s => s.trim());
+                    return `((${parts.join("+")})/${parts.length})`;
+                  });
+                  if (!/^[0-9.+\-*/()\sNaN]+$/.test(expr)) return null;
+                  const val = Function('"use strict"; return (' + expr + ');')();
+                  return (typeof val === "number" && !isNaN(val) && isFinite(val)) ? val : null;
+                } catch (e) { return null; }
+              }
+              return null;
+            };
+            const _sctComputeTerm = (cls, termKey, stuId) => {
+              const termData = cls.grades[termKey];
+              const stuScores = termData.scores[stuId] || {};
+              const critResults = {};
+              let weightedSum = 0;
+              let hasAnyGrade = false;
+              cls.criteria.forEach(cr => {
+                if (!cr || cr.weight <= 0) return;
+                const items = termData.assessments.filter(a => a && a.critKey === cr.key);
+                const vals = [];
+                if (cr.mode === "exam") {
+                  items.forEach(a => {
+                    const entry = stuScores[a.id];
+                    if (entry && typeof entry === "object") {
+                      const pVal = (entry.prac !== "" && entry.prac !== undefined && !isNaN(Number(entry.prac))) ? Number(entry.prac) : null;
+                      const wVal = _sctTransmute(entry.wri, a.totalItems);
+                      if (pVal !== null && wVal !== null) vals.push((pVal + wVal) / 2);
+                      else if (pVal !== null) vals.push(pVal);
+                      else if (wVal !== null) vals.push(wVal);
+                    }
+                  });
+                } else {
+                  items.forEach(a => {
+                    if (a.sourceType === "link_prelim" || a.sourceType === "link_midterm" || a.sourceType === "formula") {
+                      const linkedVal = _sctResolveLinked(cls, termKey, a, stuId);
+                      if (linkedVal !== null && !isNaN(linkedVal)) vals.push(linkedVal);
+                      return;
+                    }
+                    const raw = stuScores[a.id];
+                    if (raw === "" || raw === null || raw === undefined) return;
+                    if (cr.mode === "raw") {
+                      const tr = _sctTransmute(raw, a.totalItems);
+                      if (tr !== null) vals.push(tr);
+                    } else {
+                      const n = Number(raw);
+                      if (!isNaN(n)) vals.push(n);
+                    }
+                  });
+                }
+                const avg = vals.length ? (vals.reduce((a, b) => a + b, 0) / vals.length) : null;
+                const weighted = avg !== null ? avg * (cr.weight / 100) : 0;
+                if (avg !== null) {
+                  weightedSum += weighted;
+                  hasAnyGrade = true;
+                }
+                critResults[cr.key] = { avg, weighted };
+              });
+              return { critResults, tentative: hasAnyGrade ? weightedSum : null };
+            };
+            const _sctComputeCumulative = (cls, stuId) => {
+              const pRes = _sctComputeTerm(cls, "prelim", stuId);
+              const mRes = _sctComputeTerm(cls, "midterm", stuId);
+              const fRes = _sctComputeTerm(cls, "final", stuId);
+              const pg = pRes.tentative;
+              let mg = null;
+              if (mRes.tentative !== null) {
+                mg = pg !== null ? ((mRes.tentative * 2) + pg) / 3 : mRes.tentative;
+              }
+              let fg = null;
+              if (fRes.tentative !== null) {
+                fg = mg !== null ? ((fRes.tentative * 2) + mg) / 3 : fRes.tentative;
+              }
+              return { pRes, mRes, fRes, pg, mg, fg };
+            };
+            const _sctRound2 = (v) => (v !== null && v !== undefined && !isNaN(v)) ? Math.round(v * 100) / 100 : null;
+
+            for (const rawCls of sctState0.classes) {
+              if (!rawCls || !rawCls.id || !rawCls.grades) continue;
+              // Clone defensively so we NEVER mutate live SCT state
+              const cls = JSON.parse(JSON.stringify(rawCls));
+              _sctEnsure(cls);
               const sec = String(cls.section || cls.major || cls.majorYear || "").trim();
               const clsSy = cls.schoolYear || sctState0.activeSchoolYear || "";
               const clsSem = cls.semester || sctState0.activeSemester || "";
-              const critList = (Array.isArray(cls.criteria) && cls.criteria.length) ? cls.criteria : DEFAULT_SCT_CRIT;
               const critMap = {};
-              critList.forEach(cr => { if (cr && cr.key) critMap[cr.key] = cr; });
-              const termsOut = {};
-              ["prelim", "midterm", "final"].forEach(tk => {
-                const td = cls.grades[tk];
-                if (!td) return;
-                const assList = Array.isArray(td.assessments) ? td.assessments : [];
-                const scoresObj = td.scores || {};
-                const byStudent = {};
-                (cls.students || []).forEach(stu => {
-                  if (!stu || !stu.id) return;
-                  const sScores = scoresObj[stu.id] || {};
+              cls.criteria.forEach(cr => { if (cr && cr.key) critMap[cr.key] = cr; });
+              const termsOut = { prelim: { label: "Prelim", students: {} }, midterm: { label: "Midterm", students: {} }, final: { label: "Final", students: {} } };
+
+              (cls.students || []).forEach(stu => {
+                if (!stu || !stu.id) return;
+                const cum = _sctComputeCumulative(cls, stu.id);
+                const cumMap = { prelim: cum.pg, midterm: cum.mg, final: cum.fg };
+                ["prelim", "midterm", "final"].forEach(tk => {
+                  const td = cls.grades[tk];
+                  if (!td) return;
+                  const assList = Array.isArray(td.assessments) ? td.assessments : [];
+                  const sScores = (td.scores && td.scores[stu.id]) || {};
                   const items = [];
-                  const critVals = {};
                   assList.forEach(a => {
                     if (!a || !a.id) return;
-                    const raw = sScores[a.id];
-                    const has = raw !== undefined && raw !== null && raw !== "";
-                    const sc = has ? Number(raw) : null;
-                    const hps = Number(a.totalItems) || 0;
                     const ck = a.critKey || "other";
                     const cr = critMap[ck] || {};
-                    items.push({ label: a.label || a.topic || ck, crit: ck, score: sc, max: hps, date: a.date || "" });
-                    if (has && !isNaN(sc)) {
-                      const tv = sctTransmute(sc, hps, cr.mode || (ck === "recitation" ? "direct" : "raw"));
-                      critVals[ck] = critVals[ck] || [];
-                      critVals[ck].push(tv);
+                    const hps = Number(a.totalItems) || 0;
+                    const lbl = a.label || a.topic || ck;
+                    if (cr.mode === "exam") {
+                      const entry = sScores[a.id];
+                      if (entry && typeof entry === "object") {
+                        const hasP = entry.prac !== "" && entry.prac !== undefined && entry.prac !== null && !isNaN(Number(entry.prac));
+                        const hasW = entry.wri !== "" && entry.wri !== undefined && entry.wri !== null && !isNaN(Number(entry.wri));
+                        let disp = null, dispMax = 0;
+                        if (hasP && hasW) disp = `P: ${entry.prac} | W: ${entry.wri}${hps ? "/" + hps : ""}`;
+                        else if (hasP) disp = Number(entry.prac);
+                        else if (hasW) { disp = Number(entry.wri); dispMax = hps; }
+                        items.push({ label: lbl, crit: ck, score: disp, max: dispMax, date: a.date || "" });
+                      } else {
+                        items.push({ label: lbl, crit: ck, score: null, max: hps, date: a.date || "" });
+                      }
+                    } else if (a.sourceType === "link_prelim" || a.sourceType === "link_midterm" || a.sourceType === "formula") {
+                      const lv = _sctResolveLinked(cls, tk, a, stu.id);
+                      items.push({ label: lbl, crit: ck, score: _sctRound2(lv), max: 0, date: a.date || "" });
+                    } else {
+                      const raw = sScores[a.id];
+                      const has = raw !== undefined && raw !== null && raw !== "";
+                      const sc = has ? Number(raw) : null;
+                      items.push({ label: lbl, crit: ck, score: (has && !isNaN(sc)) ? sc : null, max: hps, date: a.date || "" });
                     }
                   });
-                  let weightedSum = 0, wUsed = 0;
-                  critList.forEach(cr => {
-                    if (!cr || !cr.key) return;
-                    const w = Number(cr.weight);
-                    const vals = critVals[cr.key];
-                    if (w > 0 && Array.isArray(vals) && vals.length) {
-                      const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
-                      weightedSum += avg * w;
-                      wUsed += w;
-                    }
-                  });
-                  const computed = wUsed > 0 ? Math.round((weightedSum / wUsed) * 100) / 100 : null;
-                  byStudent[stu.id] = { termGrade: computed, items };
+                  termsOut[tk].students[stu.id] = { termGrade: _sctRound2(cumMap[tk]), items };
                 });
-                termsOut[tk] = { label: tk.charAt(0).toUpperCase() + tk.slice(1), students: byStudent };
               });
+
               await userRef.collection("student_grades").doc(cls.id).set(_ocsCleanForFirestore({
                 classId: cls.id, school: "sct",
                 className: `${cls.subjectCode || cls.name || "Class"}${sec ? " (" + sec + ")" : ""}`,
@@ -3582,7 +3700,86 @@
               sgPushed++;
             }
           }
+
+          // --- IC-SJ / DepEd: exact mirror of untouched round2 / sumValid / computeComponentStats / transmuteIG / computeStudentTerm ---
           if (icsjState0) {
+            const _ICSJ_TRANSMUTATION = [{"min": 99.5, "max": 100.0, "grade": 100}, {"min": 98.32, "max": 99.49, "grade": 99}, {"min": 97.14, "max": 98.31, "grade": 98}, {"min": 95.96, "max": 97.13, "grade": 97}, {"min": 94.78, "max": 95.95, "grade": 96}, {"min": 93.6, "max": 94.77, "grade": 95}, {"min": 92.42, "max": 93.59, "grade": 94}, {"min": 91.24, "max": 92.41, "grade": 93}, {"min": 90.06, "max": 91.23, "grade": 92}, {"min": 88.88, "max": 90.05, "grade": 91}, {"min": 87.7, "max": 88.87, "grade": 90}, {"min": 86.52, "max": 87.69, "grade": 89}, {"min": 85.34, "max": 86.51, "grade": 88}, {"min": 84.16, "max": 85.33, "grade": 87}, {"min": 82.98, "max": 84.15, "grade": 86}, {"min": 81.8, "max": 82.97, "grade": 85}, {"min": 80.62, "max": 81.79, "grade": 84}, {"min": 79.44, "max": 80.61, "grade": 83}, {"min": 78.26, "max": 79.43, "grade": 82}, {"min": 77.08, "max": 78.25, "grade": 81}, {"min": 75.9, "max": 77.07, "grade": 80}, {"min": 74.72, "max": 75.89, "grade": 79}, {"min": 73.54, "max": 74.71, "grade": 78}, {"min": 72.36, "max": 73.53, "grade": 77}, {"min": 71.18, "max": 72.35, "grade": 76}, {"min": 70.0, "max": 71.17, "grade": 75}, {"min": 65.34, "max": 69.99, "grade": 74}, {"min": 60.67, "max": 65.33, "grade": 73}, {"min": 56.01, "max": 60.66, "grade": 72}, {"min": 51.34, "max": 56.0, "grade": 71}, {"min": 46.67, "max": 51.33, "grade": 70}, {"min": 42.01, "max": 46.66, "grade": 69}, {"min": 37.34, "max": 42.0, "grade": 68}, {"min": 32.68, "max": 37.33, "grade": 67}, {"min": 28.01, "max": 32.67, "grade": 66}, {"min": 23.35, "max": 28.0, "grade": 65}, {"min": 18.68, "max": 23.34, "grade": 64}, {"min": 14.01, "max": 18.67, "grade": 63}, {"min": 9.35, "max": 14.0, "grade": 62}, {"min": 4.68, "max": 9.34, "grade": 61}, {"min": 0.0, "max": 4.67, "grade": 60}];
+            const _icsjRound2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+            const _icsjSumValid = (arr) => {
+              let s = 0, cnt = 0;
+              for (const v of (arr || [])) {
+                if (v !== null && v !== undefined && v !== "" && !isNaN(v)) { s += Number(v); cnt++; }
+              }
+              return { sum: s, count: cnt };
+            };
+            const _icsjCompStats = (scoresArr, hpsArr, weight, visibleCount) => {
+              const activeHps = (hpsArr || []).slice(0, visibleCount !== undefined ? visibleCount : (hpsArr || []).length);
+              const activeScores = (scoresArr || []).slice(0, visibleCount !== undefined ? visibleCount : (scoresArr || []).length);
+              const h = _icsjSumValid(activeHps);
+              const s = _icsjSumValid(activeScores);
+              if (s.count === 0 || h.count === 0 || h.sum <= 0) {
+                return { total: s.count > 0 ? _icsjRound2(s.sum) : null, ps: null, ws: null };
+              }
+              const ps = (s.sum / h.sum) * 100;
+              return { total: _icsjRound2(s.sum), ps: _icsjRound2(ps), ws: _icsjRound2(ps * weight) };
+            };
+            const _icsjTransmuteIG = (ig) => {
+              if (ig === null || ig === undefined || isNaN(ig)) return null;
+              for (const row of _ICSJ_TRANSMUTATION) {
+                if (ig >= row.min) return row.grade;
+              }
+              return 60;
+            };
+            const _icsjComputeTerm = (cls, termKey, studentId) => {
+              const t = cls.terms[termKey];
+              const w = cls.weights || {};
+              const hps = t.hps || {};
+              const vc = t.visibleCols || { wwCog: 5, wwAff: 5, ptCog: 3, ptAff: 3, ptBeh: 3 };
+              const st = t.scores && t.scores[studentId];
+              if (!st) return { ig: null, tg: null };
+              const wwCog = _icsjCompStats(st.wwCog, hps.wwCog, w.wwCog, vc.wwCog);
+              const wwAff = _icsjCompStats(st.wwAff, hps.wwAff, w.wwAff, vc.wwAff);
+              const ptCog = _icsjCompStats(st.ptCog, hps.ptCog, w.ptCog, vc.ptCog);
+              const ptAff = _icsjCompStats(st.ptAff, hps.ptAff, w.ptAff, vc.ptAff);
+              const ptBeh = _icsjCompStats(st.ptBeh, hps.ptBeh, w.ptBeh, vc.ptBeh);
+              const exSubW = cls.exSubWeights || [30, 30, 40];
+              let exPsSum = 0, exHasAny = false;
+              const stEx = Array.isArray(st.ex) ? st.ex : [];
+              const hpEx = Array.isArray(hps.ex) ? hps.ex : [];
+              for (let i = 0; i < 3; i++) {
+                const sc = stEx[i], hp = hpEx[i];
+                if (sc !== null && sc !== undefined && sc !== "" && !isNaN(sc) && hp && hp > 0) {
+                  exPsSum += (Number(sc) / Number(hp)) * exSubW[i];
+                  exHasAny = true;
+                }
+              }
+              const exWs = exHasAny ? _icsjRound2(exPsSum * w.ex) : null;
+              const hasAnyScore = [wwCog.ws, wwAff.ws, ptCog.ws, ptAff.ws, ptBeh.ws, exWs].some(v => v !== null);
+              let ig = null, tg = null;
+              if (hasAnyScore) {
+                const rawWs = (arr, hArr, wt, limit) => {
+                  const h = _icsjSumValid((hArr || []).slice(0, limit));
+                  const s = _icsjSumValid((arr || []).slice(0, limit));
+                  return (s.count > 0 && h.sum > 0) ? (s.sum / h.sum) * 100 * wt : 0;
+                };
+                let rawExWs = 0;
+                for (let i = 0; i < 3; i++) {
+                  const sc = stEx[i], hp = hpEx[i];
+                  if (sc !== null && sc !== undefined && sc !== "" && !isNaN(sc) && hp && hp > 0) {
+                    rawExWs += (Number(sc) / Number(hp)) * exSubW[i] * w.ex;
+                  }
+                }
+                ig = rawWs(st.wwCog, hps.wwCog, w.wwCog, vc.wwCog) +
+                     rawWs(st.wwAff, hps.wwAff, w.wwAff, vc.wwAff) +
+                     rawWs(st.ptCog, hps.ptCog, w.ptCog, vc.ptCog) +
+                     rawWs(st.ptAff, hps.ptAff, w.ptAff, vc.ptAff) +
+                     rawWs(st.ptBeh, hps.ptBeh, w.ptBeh, vc.ptBeh) +
+                     rawExWs;
+                tg = _icsjTransmuteIG(ig);
+              }
+              return { ig: ig !== null ? _icsjRound2(ig) : null, tg };
+            };
+
             const iList = getIcsjClasses(icsjState0);
             const iSy = icsjState0.activeSy || "";
             const CRIT_LABELS = { wwCog: "WW Cognitive", wwAff: "WW Affective", ptCog: "PT Cognitive", ptAff: "PT Affective", ptBeh: "PT Behavior", ex: "Exam" };
@@ -3591,7 +3788,6 @@
             for (const cls of iList) {
               if (!cls || !cls.id || !cls.terms || typeof cls.terms !== "object") continue;
               const info = cls.info || {};
-              const wObj = cls.weights || {};
               const termsOut = {};
               const termKeys = Array.isArray(cls.terms)
                 ? cls.terms.map((_, i) => i)
@@ -3603,35 +3799,28 @@
                 const tLabel = tObj.label || tObj.name || TERM_NAMES[tk] || ("Term " + (idx + 1));
                 const hpsObj = tObj.hps || {};
                 const scoresObj = tObj.scores || {};
+                const vc = tObj.visibleCols || { wwCog: 5, wwAff: 5, ptCog: 3, ptAff: 3, ptBeh: 3 };
                 const byStudent = {};
                 (cls.students || []).forEach(stu => {
                   if (!stu || !stu.id) return;
+                  const res = _icsjComputeTerm(cls, rawKey, stu.id);
                   const sMap = scoresObj[stu.id] || {};
                   const items = [];
-                  let wSum = 0, wUsed = 0;
                   Object.keys(CRIT_LABELS).forEach(ck => {
                     const arrS = Array.isArray(sMap[ck]) ? sMap[ck] : [];
                     const arrH = Array.isArray(hpsObj[ck]) ? hpsObj[ck] : [];
-                    const len = Math.max(arrS.length, arrH.length);
-                    let cS = 0, cM = 0;
-                    for (let i = 0; i < len; i++) {
+                    const limit = ck === "ex" ? 3 : (vc[ck] || Math.max(arrS.length, arrH.length));
+                    for (let i = 0; i < limit; i++) {
                       const raw = arrS[i];
                       const sc = (raw !== undefined && raw !== null && raw !== "") ? Number(raw) : null;
                       const mx = Number(arrH[i]) || 0;
                       if (mx > 0 || sc !== null) {
                         const itemLbl = ck === "ex" ? (`Exam ${EX_LABELS[i] || ("#" + (i + 1))}`) : `${CRIT_LABELS[ck]} #${i + 1}`;
                         items.push({ label: itemLbl, crit: ck, score: sc, max: mx });
-                        if (sc !== null && mx > 0 && !isNaN(sc)) { cS += sc; cM += mx; }
                       }
                     }
-                    const wt = Number(wObj[ck]);
-                    if (cM > 0 && !isNaN(wt) && wt > 0) {
-                      wSum += (cS / cM) * 100 * wt;
-                      wUsed += wt;
-                    }
                   });
-                  const computed = wUsed > 0 ? Math.round((wSum / wUsed) * 100) / 100 : null;
-                  byStudent[stu.id] = { termGrade: computed, items };
+                  byStudent[stu.id] = { termGrade: res.tg, initialGrade: res.ig, items };
                 });
                 termsOut[tk] = { label: tLabel, students: byStudent };
               });
@@ -3654,6 +3843,7 @@
       }
 
       safeSet(_OCS_LAST_SYNC_KEY, String(Date.now()));
+      try { window.dispatchEvent(new CustomEvent("classsuite-manual-sync-done")); } catch (e) {}
       _ocsLog(
         `Sync complete! Pulled ${pulledNewAssess} new exam(s), pushed ${pushedNewAssess} new / ${pushedUpdatedAssess} updated exam(s), merged ${mergedNewScans} scan(s), trashed/pruned ${removedTrashed}. Photos: ${photosPulled} pulled, ${photosPushed} uploaded, ${photosSkipped} already synced.`,
         true
@@ -3851,6 +4041,11 @@ window.addEventListener("message", function(ev) {
   });
   window.addEventListener("online", _scheduleAutoSync);
   window.addEventListener("offline", () => _setSyncPill("● Offline", "#fef2f2", "#b91c1c"));
+  window.addEventListener("classsuite-manual-sync-done", () => {
+    clearTimeout(_asTimer);
+    const now = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    _setSyncPill("● Synced " + now, "#ecfdf5", "#047857");
+  });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && navigator.onLine) _scheduleAutoSync(); });
 })();
 </script>
