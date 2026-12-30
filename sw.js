@@ -1,4 +1,4 @@
-const CACHE_NAME = "classsuite-web-v1.0.9";
+const CACHE_NAME = "classsuite-web-v1.0.10";
 const PRECACHE_ASSETS = [
   "./",
   "./index.html",
